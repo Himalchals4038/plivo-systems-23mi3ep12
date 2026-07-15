@@ -1,0 +1,12 @@
+# Ignore everything in the repository
+*
+
+# Un-ignore the 'speedrun' directory. The trailing slash is important.
+!speedrun/
+
+# Un-ignore everything inside the speedrun directory.
+!speedrun/**
+
+# Don't ignore the .gitignore file itself
+!.gitignore
+speedrun/env/lib64
