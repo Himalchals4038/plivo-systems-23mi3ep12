@@ -57,8 +57,7 @@ def player(t0, n_frames, delay_ms, log_path):
         deadline = t0 + delay_ms / 1000 + i * common.FRAME_MS / 1000
         arr = first_arrival.get(i)
         ok = arr is not None and arr[0] <= deadline
-        frames.append({"i": i, "present": bool(ok),
-                       "sha": arr[1] if ok else None})
+        frames.append({"i": i, "present": bool(ok), "sha": arr[1] if ok else None})
     with open(log_path, "w") as f:
         json.dump({"delay_ms": delay_ms, "frames": frames}, f)
 

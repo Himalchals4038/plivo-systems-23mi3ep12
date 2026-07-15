@@ -1,13 +1,18 @@
-CC ?= cc
-CFLAGS ?= -O2 -Wall
+CC = gcc
+CFLAGS = -Wall -Wextra -O2 -std=c11
+LDFLAGS = -lm
 
-all: sender receiver
+TARGETS = sender receiver
+
+all: $(TARGETS)
 
 sender: sender.c
-	$(CC) $(CFLAGS) -o sender sender.c
+	$(CC) $(CFLAGS) sender.c -o sender
 
 receiver: receiver.c
-	$(CC) $(CFLAGS) -o receiver receiver.c
+	$(CC) $(CFLAGS) receiver.c -o receiver $(LDFLAGS)
 
 clean:
-	rm -f sender receiver
+	rm -f $(TARGETS)
+
+.PHONY: all clean

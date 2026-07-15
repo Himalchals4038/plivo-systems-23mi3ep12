@@ -3,9 +3,92 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
+    <title>Real-Time Audio Streaming Protocol Summary</title>
+    <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    
+    <div class="container">
+        <h1>Real-Time Audio Streaming Protocol</h1>
+        <p>
+            <em>A summary of the architecture and design choices for reliable, low-latency media delivery over an unreliable network.</em>
+        </p>
+
+        <h2>1. System Architecture Overview</h2>
+        <p>
+            The system is designed to transport a live audio stream (one 160-byte frame every 20ms) across a simulated hostile network. The core challenge is to overcome packet loss, delay (jitter), and reordering to deliver a smooth, uninterrupted stream to a player with strict playout deadlines.
+        </p>
+
+        <p>The architecture consists of two main components:</p>
+        <ul>
+            <li>A <b>Sender</b> that applies a proactive error correction strategy.</li>
+            <li>A <b>Receiver</b> that absorbs network impairments and ensures smooth, on-time playout.</li>
+        </ul>
+
+        <p>
+            This solution prioritizes low latency by avoiding feedback-based retransmissions (ARQ), which would introduce round-trip delays. Instead, it relies entirely on <b>Forward Error Correction (FEC)</b>.
+        </p>
+
+        <h2>2. Sender Design (`sender.c`)</h2>
+        <h3>Strategy: Proactive Redundancy (FEC)</h3>
+        <p>
+            The sender's primary responsibility is to protect against packet loss without waiting to be asked for a retransmission.
+        </p>
+
+        <ul>
+            <li>
+                <b>Mechanism:</b> Upon receiving frame `i` from the harness, the sender creates a "bundle" packet. This bundle contains frame `i` (the current frame) and frame `i-1` (the most recent past frame).
+            </li>
+            <li>
+                <b>Wire Format:</b> The custom wire format is a simple concatenation of two 164-byte frames (4-byte sequence number + 160-byte payload). The total packet size sent to the relay is 328 bytes.
+            </li>
+            <li>
+                <b>Bandwidth Overhead:</b> <span class="badge">2.0x</span> This strategy sends every frame twice. The overhead is calculated as `(1 current + 1 redundant frame) / 1 current frame = 2.0x`, which meets the project's performance constraint of `≤ 2.0x`.
+            </li>
+        </ul>
+
+        <p>
+            This approach, defined by <code>N_REDUNDANT = 1</code>, provides resilience against any single packet drop. If the packet containing frame `i` and `i-1` is lost, frame `i` will still arrive successfully in the next packet (bundled with frame `i+1`).
+        </p>
+
+        <h2>3. Receiver Design (`receiver.c`)</h2>
+        <h3>Strategy: Jitter Buffering and Clock-Driven Playout</h3>
+        <p>
+            The receiver's job is to reconstruct the original, smooth audio stream from the chaotic packet arrivals from the relay.
+        </p>
+
+        <h3>3.1. Jitter Buffer</h3>
+        <p>
+            The core of the receiver is its jitter buffer, which handles packets that arrive out of order or with variable delay.
+        </p>
+        <ul>
+            <li>
+                <b>Implementation:</b> A simple circular array (<code>jitter_buffer</code>) of size 256 is used. When a frame with sequence number `seq` arrives, it is stored at index <code>seq % 256</code>.
+            </li>
+            <li>
+                <b>Duplicate Handling:</b> A corresponding <code>frame_status</code> array tracks whether a slot in the buffer is filled. This ensures that the first arriving copy of a frame is stored, and any subsequent duplicates (sent by the relay or our own FEC) are harmlessly discarded.
+            </li>
+        </ul>
+
+        <h3>3.2. Playout Logic</h3>
+        <p>
+            The playout logic is critically important for meeting the harness's deadlines. It is driven by a steady clock, not by packet arrivals.
+        </p>
+        <ul>
+            <li>
+                <b>Timing:</b> The receiver calculates the precise deadline for the next frame it needs to play (<code>playout_seq</code>) using the formula <code>next_playout_time = t0 + playout_seq * 0.020</code>.
+            </li>
+            <li>
+                <b>CPU Efficiency:</b> Instead of constantly checking the time in a tight loop (a "busy-wait"), the process calculates how long it can afford to wait. It then uses <code>nanosleep()</code> to yield the CPU, waking up just 1ms before the next frame is due. This makes the receiver highly efficient.
+            </li>
+            <li>
+                <b>Delivery:</b> At the calculated playout time, the receiver checks if the required frame is in the jitter buffer. If present, it is sent to the player on port 47020. If absent, it is considered a deadline miss.
+            </li>
+        </ul>
+
+        <h2>4. Conclusion</h2>
+        <p>
+            This sender/receiver architecture provides a robust and efficient solution that is not tuned to any single network profile. By using a combination of proactive Forward Error Correction and a precise, clock-driven jitter buffer, it effectively mitigates the packet loss and delay variance introduced by the hostile network, all while adhering to the strict bandwidth and latency constraints of the project.
+        </p>
+    </div>
 </body>
 </html>
